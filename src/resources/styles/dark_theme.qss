@@ -1,0 +1,50 @@
+/* Dark theme for application UI */
+
+QMainWindow {
+    background-color: #1e1e1e;
+    color: #d4d4d4;
+}
+
+QToolBar {
+    background-color: #2d2d2d;
+    border-bottom: 1px solid #3e3e3e;
+    padding: 4px;
+}
+
+QPushButton {
+    background-color: #2d2d2d;
+    border: 1px solid #3e3e3e;
+    border-radius: 3px;
+    padding: 5px 15px;
+    min-width: 60px;
+    color: #d4d4d4;
+}
+
+QPushButton:hover {
+    background-color: #3e3e3e;
+}
+
+QPushButton:pressed {
+    background-color: #4e4e4e;
+}
+
+QPushButton:checked {
+    background-color: #0d47a1;
+    color: white;
+    border-color: #1976d2;
+}
+
+QComboBox {
+    background-color: #2d2d2d;
+    border: 1px solid #3e3e3e;
+    border-radius: 3px;
+    padding: 4px 8px;
+    min-width: 100px;
+    color: #d4d4d4;
+}
+
+QStatusBar {
+    background-color: #2d2d2d;
+    border-top: 1px solid #3e3e3e;
+    color: #d4d4d4;
+}

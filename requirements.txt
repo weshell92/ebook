@@ -1,0 +1,13 @@
+# Core dependencies
+PyQt6>=6.5.0
+PyQt6-WebEngine>=6.5.0
+ebooklib>=0.18
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+Pillow>=10.0.0
+chardet>=5.0.0
+python-slugify>=8.0.0
+
+# Optional dependencies
+# For better performance
+# lxml[html_clean]>=4.9.0
