@@ -97,25 +97,23 @@ class ContentRenderer:
         self.font = DEFAULT_FONT
         self.zoom = DEFAULT_ZOOM_LEVEL
     
-    def render_chapter(self, content: str, theme: Optional[str] = None,
-                      font: Optional[str] = None, zoom: Optional[int] = None) -> str:
+    def render_chapter(self, content: str, title: str = "", book=None) -> str:
         """
         Render chapter HTML with applied styling.
         
         Args:
             content: Original HTML content
-            theme: Theme name (uses current if None)
-            font: Font name (uses current if None)
-            zoom: Zoom level percentage (uses current if None)
+            title: Chapter title
+            book: EPUBBook instance (for image resolution)
             
         Returns:
             Styled HTML content
         """
-        theme = theme or self.theme
-        font = font or self.font
-        zoom = zoom or self.zoom
+        # Process images if book is provided
+        if book:
+            content = self._process_images(content, book)
         
-        return self.generate_styled_html(content, theme, font, zoom)
+        return self.generate_styled_html(content, self.theme, self.font, self.zoom)
     
     def generate_styled_html(self, content: str, theme: str,
                             font: str, zoom: int) -> str:
@@ -280,6 +278,60 @@ class ContentRenderer:
         new_zoom = max(self.zoom - step, MIN_ZOOM_LEVEL)
         self.set_zoom(new_zoom)
         return self.zoom
+    
+    def _process_images(self, content: str, book) -> str:
+        """
+        Process images in HTML content, converting to base64 data URIs.
+        
+        Args:
+            content: HTML content with image tags
+            book: EPUBBook instance
+            
+        Returns:
+            HTML with image srcs converted to base64 data URIs
+        """
+        import re
+        import base64
+        from bs4 import BeautifulSoup
+        
+        try:
+            soup = BeautifulSoup(content, 'html.parser')
+            
+            # Find all img tags
+            for img in soup.find_all('img'):
+                src = img.get('src')
+                if not src:
+                    continue
+                
+                # Skip if already a data URI
+                if src.startswith('data:'):
+                    continue
+                
+                # Get image data from book
+                img_data = book.get_image(src)
+                if img_data:
+                    # Determine MIME type from extension
+                    ext = src.lower().split('.')[-1]
+                    mime_types = {
+                        'jpg': 'image/jpeg',
+                        'jpeg': 'image/jpeg',
+                        'png': 'image/png',
+                        'gif': 'image/gif',
+                        'svg': 'image/svg+xml',
+                        'webp': 'image/webp'
+                    }
+                    mime_type = mime_types.get(ext, 'image/jpeg')
+                    
+                    # Convert to base64
+                    img_base64 = base64.b64encode(img_data).decode('utf-8')
+                    data_uri = f"data:{mime_type};base64,{img_base64}"
+                    img['src'] = data_uri
+                    logger.debug(f"Converted image to base64: {src}")
+            
+            return str(soup)
+        except Exception as e:
+            logger.warning(f"Failed to process images: {e}")
+            return content
 
 
 def create_custom_css(theme_config: Dict) -> str:

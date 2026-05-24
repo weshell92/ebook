@@ -84,6 +84,7 @@ class EPUBBook:
         self._toc: List[Dict[str, Any]] = []
         self._metadata: Dict[str, Any] = {}
         self._cover_image: Optional[bytes] = None
+        self._images: Dict[str, bytes] = {}  # filename -> image data
     
     @property
     def title(self) -> str:
@@ -154,6 +155,9 @@ class EPUBBook:
             
             # Extract cover
             self._extract_cover()
+            
+            # Extract images
+            self._extract_images()
             
             logger.info(f"Successfully loaded EPUB: {self.title} by {self.author}")
             logger.info(f"Chapters: {len(self._chapters)}")
@@ -232,8 +236,10 @@ class EPUBBook:
         chapter = self.get_chapter(index)
         if chapter:
             chapter.set_content(content)
-            logger.debug(f"Updated chapter {index}")
+            logger.info(f"Updated chapter {index} with {len(content)} bytes of content")
             return True
+        logger.error(f"Failed to update chapter {index}: chapter not found")
+        return False
         return False
     
     def _extract_metadata(self):
@@ -342,6 +348,51 @@ class EPUBBook:
                 logger.debug("Extracted cover image")
         except Exception as e:
             logger.warning(f"Could not extract cover image: {e}")
+    
+    def _extract_images(self):
+        """Extract all images from EPUB."""
+        if self.book is None:
+            return
+        
+        self._images = {}
+        
+        try:
+            for item in self.book.get_items():
+                if item.get_type() == ebooklib.ITEM_IMAGE:
+                    filename = item.get_name()
+                    self._images[filename] = item.get_content()
+            
+            logger.debug(f"Extracted {len(self._images)} images")
+        except Exception as e:
+            logger.warning(f"Could not extract images: {e}")
+    
+    def get_image(self, filename: str) -> Optional[bytes]:
+        """
+        Get image data by filename.
+        
+        Args:
+            filename: Image filename (e.g., 'images/cover.jpg')
+            
+        Returns:
+            Image data as bytes or None if not found
+        """
+        # Try exact match
+        if filename in self._images:
+            return self._images[filename]
+        
+        # Try matching just the basename
+        from pathlib import Path
+        basename = Path(filename).name
+        for img_path, img_data in self._images.items():
+            if Path(img_path).name == basename:
+                return img_data
+        
+        return None
+    
+    @property
+    def images(self) -> Dict[str, bytes]:
+        """Get all images."""
+        return self._images
 
 
 def parse_epub(file_path: Path) -> Optional[EPUBBook]:

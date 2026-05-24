@@ -6,7 +6,7 @@ from typing import Optional
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QSplitter, QFileDialog, QMessageBox, QToolBar,
-    QMenuBar, QStatusBar, QLabel, QPushButton
+    QMenuBar, QStatusBar, QLabel, QPushButton, QColorDialog
 )
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QAction, QKeySequence
@@ -17,6 +17,10 @@ from core.navigation import NavigationManager
 from core.editor import TextEditor, AnnotationManager, MetadataEditor
 from core.settings import SettingsManager, ReadingHistory
 from core.search import SearchEngine
+from ui.toc_widget import TOCWidget
+from ui.content_viewer import ContentViewer
+from ui.toolbar import ThemeSelector, FontSelector
+from ui.search_dialog import SearchDialog
 from utils.logger import get_logger
 from utils.config import APP_NAME, SUPPORTED_EPUB_EXTENSIONS
 
@@ -48,6 +52,7 @@ class MainWindow(QMainWindow):
         self._setup_ui()
         self._create_menu_bar()
         self._create_toolbar()
+        self._create_edit_toolbar()
         self._create_status_bar()
         self._restore_settings()
         
@@ -68,16 +73,14 @@ class MainWindow(QMainWindow):
         # Splitter for TOC and content
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         
-        # TOC panel (left side) - placeholder
-        self.toc_widget = QLabel("TOC Panel\n(To be implemented)")
+        # TOC panel (left side)
+        self.toc_widget = TOCWidget()
         self.toc_widget.setMinimumWidth(200)
-        self.toc_widget.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.toc_widget.setStyleSheet("background-color: #f0f0f0; padding: 10px;")
+        self.toc_widget.chapter_selected.connect(self.on_chapter_selected)
         
-        # Content viewer (right side) - placeholder
-        self.content_viewer = QLabel("Content Viewer\n(To be implemented)")
-        self.content_viewer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.content_viewer.setStyleSheet("background-color: white; padding: 20px;")
+        # Content viewer (right side)
+        self.content_viewer = ContentViewer()
+        self.content_viewer.setMinimumWidth(400)
         
         # Add widgets to splitter
         self.splitter.addWidget(self.toc_widget)
@@ -198,17 +201,19 @@ class MainWindow(QMainWindow):
         
         toolbar.addSeparator()
         
-        # Theme selector - placeholder
+        # Theme selector
         toolbar.addWidget(QLabel("Theme: "))
-        theme_btn = QPushButton("Day")
-        toolbar.addWidget(theme_btn)
+        self.theme_selector = ThemeSelector()
+        self.theme_selector.theme_changed.connect(self.on_theme_changed)
+        toolbar.addWidget(self.theme_selector)
         
         toolbar.addSeparator()
         
-        # Font selector - placeholder
+        # Font selector
         toolbar.addWidget(QLabel("Font: "))
-        font_btn = QPushButton("Auto")
-        toolbar.addWidget(font_btn)
+        self.font_selector = FontSelector()
+        self.font_selector.font_changed.connect(self.on_font_changed)
+        toolbar.addWidget(self.font_selector)
         
         toolbar.addSeparator()
         
@@ -227,6 +232,83 @@ class MainWindow(QMainWindow):
         search_btn = QPushButton("🔍 Search")
         search_btn.clicked.connect(self.show_find_dialog)
         toolbar.addWidget(search_btn)
+    
+    def _create_edit_toolbar(self):
+        """Create editing toolbar with formatting buttons."""
+        from PyQt6.QtWidgets import QColorDialog
+        from PyQt6.QtGui import QColor
+        
+        edit_toolbar = QToolBar("Edit Toolbar")
+        edit_toolbar.setMovable(False)
+        self.addToolBar(edit_toolbar)
+        
+        # Bold
+        bold_btn = QPushButton("B")
+        bold_btn.setToolTip("粗体 (Bold)")
+        bold_btn.setStyleSheet("font-weight: bold;")
+        bold_btn.clicked.connect(lambda: self._format_text('bold'))
+        edit_toolbar.addWidget(bold_btn)
+        
+        # Italic
+        italic_btn = QPushButton("I")
+        italic_btn.setToolTip("斜体 (Italic)")
+        italic_btn.setStyleSheet("font-style: italic;")
+        italic_btn.clicked.connect(lambda: self._format_text('italic'))
+        edit_toolbar.addWidget(italic_btn)
+        
+        # Underline
+        underline_btn = QPushButton("U")
+        underline_btn.setToolTip("下划线 (Underline)")
+        underline_btn.setStyleSheet("text-decoration: underline;")
+        underline_btn.clicked.connect(lambda: self._format_text('underline'))
+        edit_toolbar.addWidget(underline_btn)
+        
+        edit_toolbar.addSeparator()
+        
+        # Text color
+        text_color_btn = QPushButton("A")
+        text_color_btn.setToolTip("文字颜色 (Text Color)")
+        text_color_btn.clicked.connect(self._choose_text_color)
+        edit_toolbar.addWidget(text_color_btn)
+        
+        # Background color
+        bg_color_btn = QPushButton("▓")
+        bg_color_btn.setToolTip("背景颜色 (Background Color)")
+        bg_color_btn.clicked.connect(self._choose_bg_color)
+        edit_toolbar.addWidget(bg_color_btn)
+        
+        # Store toolbar reference
+        self.edit_toolbar = edit_toolbar
+        self.edit_toolbar.hide()  # Hidden by default
+    
+    def _format_text(self, command: str):
+        """
+        Apply text formatting command.
+        
+        Args:
+            command: Formatting command (bold, italic, underline, etc.)
+        """
+        js_code = f"document.execCommand('{command}', false, null);"
+        self.content_viewer.page().runJavaScript(js_code)
+        logger.debug(f"Applied formatting: {command}")
+    
+    def _choose_text_color(self):
+        """Show color picker for text color."""
+        color = QColorDialog.getColor()
+        if color.isValid():
+            color_hex = color.name()
+            js_code = f"document.execCommand('foreColor', false, '{color_hex}');"
+            self.content_viewer.page().runJavaScript(js_code)
+            logger.debug(f"Changed text color to: {color_hex}")
+    
+    def _choose_bg_color(self):
+        """Show color picker for background color."""
+        color = QColorDialog.getColor()
+        if color.isValid():
+            color_hex = color.name()
+            js_code = f"document.execCommand('backColor', false, '{color_hex}');"
+            self.content_viewer.page().runJavaScript(js_code)
+            logger.debug(f"Changed background color to: {color_hex}")
     
     def _create_status_bar(self):
         """Create status bar."""
@@ -342,6 +424,11 @@ class MainWindow(QMainWindow):
             
             # Update UI
             self.setWindowTitle(f"{self.book.title} - {APP_NAME}")
+            
+            # Load TOC
+            self._load_toc()
+            
+            # Update content
             self.update_content_view()
             self.update_page_label()
             
@@ -366,11 +453,22 @@ class MainWindow(QMainWindow):
     
     def save_file(self):
         """Save current EPUB file."""
-        if self.book and self.current_file_path:
+        if not self.book or not self.current_file_path:
+            return
+        
+        def _do_save():
+            """Actually save the file after content is updated."""
             if self.book.save(self.current_file_path):
                 QMessageBox.information(self, "Success", "File saved successfully")
+                logger.info(f"Saved EPUB to: {self.current_file_path}")
             else:
                 QMessageBox.critical(self, "Error", "Failed to save file")
+        
+        # Save current edited content first, then save file
+        if self.is_edit_mode:
+            self._save_current_edited_content(_do_save)
+        else:
+            _do_save()
     
     def save_file_as(self):
         """Save EPUB file with new name."""
@@ -384,12 +482,25 @@ class MainWindow(QMainWindow):
             "EPUB Files (*.epub)"
         )
         
-        if file_path:
-            if self.book.save(Path(file_path)):
-                self.current_file_path = Path(file_path)
+        if not file_path:
+            return
+        
+        save_path = Path(file_path)
+        
+        def _do_save():
+            """Actually save the file after content is updated."""
+            if self.book.save(save_path):
+                self.current_file_path = save_path
                 QMessageBox.information(self, "Success", "File saved successfully")
+                logger.info(f"Saved EPUB as: {save_path}")
             else:
                 QMessageBox.critical(self, "Error", "Failed to save file")
+        
+        # Save current edited content first, then save file
+        if self.is_edit_mode:
+            self._save_current_edited_content(_do_save)
+        else:
+            _do_save()
     
     def set_mode(self, edit_mode: bool):
         """
@@ -398,27 +509,135 @@ class MainWindow(QMainWindow):
         Args:
             edit_mode: True for edit mode, False for read mode
         """
-        self.is_edit_mode = edit_mode
-        self.read_mode_btn.setChecked(not edit_mode)
-        self.edit_mode_btn.setChecked(edit_mode)
+        # If switching from edit to read mode, save current content first
+        if self.is_edit_mode and not edit_mode:
+            def _switch_mode():
+                """Actually switch mode after content is saved."""
+                self.is_edit_mode = edit_mode
+                self.read_mode_btn.setChecked(not edit_mode)
+                self.edit_mode_btn.setChecked(edit_mode)
+                
+                # Update UI based on mode
+                self.undo_action.setEnabled(edit_mode and self.text_editor.can_undo())
+                self.redo_action.setEnabled(edit_mode and self.text_editor.can_redo())
+                
+                # Show/hide edit toolbar
+                if edit_mode:
+                    self.edit_toolbar.show()
+                    self.content_viewer.enable_edit_mode()
+                else:
+                    self.edit_toolbar.hide()
+                    self.content_viewer.disable_edit_mode()
+                
+                logger.info(f"Mode switched to: {'Edit' if edit_mode else 'Read'}")
+            
+            # Save content before switching
+            self._save_current_edited_content(_switch_mode)
+        else:
+            # Direct switch (no save needed)
+            self.is_edit_mode = edit_mode
+            self.read_mode_btn.setChecked(not edit_mode)
+            self.edit_mode_btn.setChecked(edit_mode)
+            
+            # Update UI based on mode
+            self.undo_action.setEnabled(edit_mode and self.text_editor.can_undo())
+            self.redo_action.setEnabled(edit_mode and self.text_editor.can_redo())
+            
+            # Show/hide edit toolbar
+            if edit_mode:
+                self.edit_toolbar.show()
+                self.content_viewer.enable_edit_mode()
+            else:
+                self.edit_toolbar.hide()
+                self.content_viewer.disable_edit_mode()
+            
+            logger.info(f"Mode switched to: {'Edit' if edit_mode else 'Read'}")
+    
+    def _save_current_edited_content(self, on_complete=None):
+        """Save currently edited content to book object.
         
-        # Update UI based on mode
-        self.undo_action.setEnabled(edit_mode and self.text_editor.can_undo())
-        self.redo_action.setEnabled(edit_mode and self.text_editor.can_redo())
+        Args:
+            on_complete: Optional callback to call after save completes
+        """
+        if not self.book or not self.is_edit_mode:
+            if on_complete:
+                on_complete()
+            return
         
-        logger.info(f"Mode switched to: {'Edit' if edit_mode else 'Read'}")
+        def _on_html_ready(html: str):
+            """Callback when HTML content is retrieved."""
+            if html and self.book:
+                current_chapter = self.navigator.current_chapter
+                
+                # Extract body content from full HTML if needed
+                from bs4 import BeautifulSoup
+                soup = BeautifulSoup(html, 'html.parser')
+                body = soup.find('body')
+                if body:
+                    # Get the inner HTML of body
+                    content_html = ''.join(str(child) for child in body.children)
+                else:
+                    content_html = html
+                
+                logger.info(f"Extracted edited content: {len(content_html)} bytes")
+                logger.debug(f"First 200 chars: {content_html[:200]}")
+                
+                if self.book.update_chapter(current_chapter, content_html):
+                    logger.info(f"Saved edited content for chapter {current_chapter}")
+                else:
+                    logger.error(f"Failed to save edited content for chapter {current_chapter}")
+            
+            # Call completion callback
+            if on_complete:
+                on_complete()
+        
+        # Get edited content from viewer
+        self.content_viewer.get_edited_content(_on_html_ready)
     
     def update_content_view(self):
         """Update content viewer with current chapter."""
-        if self.book:
+        if self.book and self.book.chapters:
             chapter = self.book.get_chapter(self.navigator.current_chapter)
             if chapter:
-                # Placeholder - would render actual content here
-                self.content_viewer.setText(
-                    f"Chapter {self.navigator.current_chapter + 1}\n"
-                    f"{chapter.title}\n\n"
-                    f"(Content rendering to be implemented)"
+                # Render chapter content with current theme and settings
+                html_content = self.renderer.render_chapter(
+                    chapter.content,
+                    chapter.title,
+                    self.book  # Pass book for image resolution
                 )
+                self.content_viewer.load_content(html_content)
+                logger.debug(f"Rendered chapter {self.navigator.current_chapter}: {chapter.title}")
+    
+    def _load_toc(self):
+        """Load table of contents into TOC widget."""
+        if self.book and self.book.chapters:
+            # Build TOC items list
+            toc_items = []
+            for i, chapter in enumerate(self.book.chapters):
+                toc_items.append({
+                    'title': chapter.title or f"Chapter {i + 1}",
+                    'index': i,
+                    'children': []
+                })
+            self.toc_widget.load_toc(toc_items)
+            logger.info(f"Loaded TOC with {len(toc_items)} chapters")
+    
+    def on_chapter_selected(self, chapter_index: int):
+        """
+        Handle chapter selection from TOC.
+        
+        Args:
+            chapter_index: Index of selected chapter
+        """
+        # Save current edited content before switching
+        if self.is_edit_mode:
+            self._save_current_edited_content()
+        
+        if self.book and 0 <= chapter_index < len(self.book.chapters):
+            self.navigator.goto_chapter(chapter_index)
+            self.update_content_view()
+            self.update_page_label()
+            logger.info(f"Navigated to chapter {chapter_index}")
     
     def update_page_label(self):
         """Update page label in status bar."""
@@ -481,10 +700,137 @@ class MainWindow(QMainWindow):
         self.settings_manager.set_zoom_level(self.renderer.zoom)
         self.update_content_view()
     
+    def on_theme_changed(self, theme_key: str):
+        """
+        Handle theme change.
+        
+        Args:
+            theme_key: Theme identifier (default/day/night/eye_protection/parchment)
+        """
+        self.renderer.apply_theme(theme_key)
+        self.settings_manager.set_theme(theme_key)
+        self.update_content_view()
+        logger.info(f"Theme changed to: {theme_key}")
+    
+    def on_font_changed(self, font_key: str):
+        """
+        Handle font change.
+        
+        Args:
+            font_key: Font identifier (auto/simhei/simsun/youyuan/kaiti/serif)
+        """
+        self.renderer.set_font(font_key)
+        self.settings_manager.set_font(font_key)
+        self.update_content_view()
+        logger.info(f"Font changed to: {font_key}")
+    
     # Dialog methods
     def show_find_dialog(self):
         """Show find/search dialog."""
-        QMessageBox.information(self, "Search", "Search dialog to be implemented")
+        if not self.book:
+            QMessageBox.warning(self, "搜索 (Search)", "请先打开一本书 (Please open a book first)")
+            return
+        
+        # Create and setup search dialog
+        dialog = SearchDialog(self)
+        dialog.set_search_engine(self.search_engine, self.book)
+        dialog.result_selected.connect(self.on_search_result_selected)
+        dialog.exec()
+    
+    def on_search_result_selected(self, chapter_index: int, position: int, length: int):
+        """Handle search result selection.
+        
+        Args:
+            chapter_index: Chapter index
+            position: Position in chapter
+            length: Length of match
+        """
+        # Navigate to chapter
+        if 0 <= chapter_index < len(self.book.chapters):
+            self.navigator.goto_chapter(chapter_index)
+            self.update_content_view()
+            self.update_page_label()
+            
+            # Highlight and scroll to the search result after content is loaded
+            # Use a small delay to ensure content is rendered
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(500, lambda: self._highlight_search_result(position, length))
+            
+            logger.info(f"Jumped to search result in chapter {chapter_index} at position {position}")
+    
+    def _highlight_search_result(self, position: int, length: int):
+        """
+        Highlight search result in the content viewer and scroll to it.
+        
+        Args:
+            position: Character position in plain text
+            length: Length of the match
+        """
+        # JavaScript to find and highlight text, then scroll to it
+        js_code = f"""
+        (function() {{
+            // Get all text nodes
+            function getTextNodes(node) {{
+                var textNodes = [];
+                if (node.nodeType === 3) {{
+                    textNodes.push(node);
+                }} else {{
+                    for (var i = 0; i < node.childNodes.length; i++) {{
+                        textNodes = textNodes.concat(getTextNodes(node.childNodes[i]));
+                    }}
+                }}
+                return textNodes;
+            }}
+            
+            // Find position in text nodes
+            var textNodes = getTextNodes(document.body);
+            var currentPos = 0;
+            var targetNode = null;
+            var targetOffset = 0;
+            
+            for (var i = 0; i < textNodes.length; i++) {{
+                var nodeText = textNodes[i].textContent;
+                if (currentPos + nodeText.length > {position}) {{
+                    targetNode = textNodes[i];
+                    targetOffset = {position} - currentPos;
+                    break;
+                }}
+                currentPos += nodeText.length;
+            }}
+            
+            if (targetNode) {{
+                // Create range and mark element
+                var range = document.createRange();
+                range.setStart(targetNode, targetOffset);
+                range.setEnd(targetNode, Math.min(targetOffset + {length}, targetNode.textContent.length));
+                
+                // Remove previous highlights
+                var oldMarks = document.querySelectorAll('mark.search-highlight');
+                oldMarks.forEach(function(mark) {{
+                    var parent = mark.parentNode;
+                    parent.replaceChild(document.createTextNode(mark.textContent), mark);
+                }});
+                
+                // Highlight the match
+                var mark = document.createElement('mark');
+                mark.className = 'search-highlight';
+                mark.style.backgroundColor = '#ffff00';
+                mark.style.color = '#000000';
+                mark.style.fontWeight = 'bold';
+                
+                try {{
+                    range.surroundContents(mark);
+                    // Scroll to the highlighted element
+                    mark.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+                }} catch(e) {{
+                    console.log('Could not highlight: ' + e);
+                }}
+            }}
+        }})();
+        """
+        
+        self.content_viewer.page().runJavaScript(js_code)
+        logger.debug(f"Highlighted search result at position {position}")
     
     def edit_metadata(self):
         """Show metadata editor dialog."""
